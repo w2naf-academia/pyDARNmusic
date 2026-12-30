@@ -10,6 +10,13 @@ major version is `0`, breaking changes increment the **minor** version.
 
 ### Fixed
 
+- **`load_fitacf()` can read one channel.** For radars that write one file per channel
+  (`<date>.<time>.<radar>.<c>.<sfx>.bz2`), the loader read every channel's files and
+  concatenated their records, so channels running on different frequencies were mixed into
+  one time series; the `channel` argument of `musicArray` was stored but never used. The new
+  `channel` argument selects one channel's files plus files with no channel letter. The
+  default, `None` (or `'all'`), keeps the previous behavior, so existing callers are unchanged.
+
 - **`load_fitacf()` now works with pydarnio 2.0.** pydarnio 2.0 removed the class-based
   `SDarnRead` reader and the `pydarnio.exceptions.dmap_exceptions` submodule, so every
   FITACF read raised `AttributeError` on a fresh install. The loader now calls

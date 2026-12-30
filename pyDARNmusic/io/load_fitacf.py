@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import re
 import bz2
 import glob
 import datetime
@@ -12,7 +13,7 @@ import numpy as np
 import pydarnio
 from pydarn import time2datetime
 
-def load_fitacf(radar,sTime,eTime=None,data_dir='/sd-data',fit_sfx='fitacf',on_corrupt='skip'):
+def load_fitacf(radar,sTime,eTime=None,data_dir='/sd-data',fit_sfx='fitacf',on_corrupt='skip',channel=None):
     """
     Load FITACF data from multiple FITACF files by specifying a date range.
 
@@ -36,6 +37,14 @@ def load_fitacf(radar,sTime,eTime=None,data_dir='/sd-data',fit_sfx='fitacf',on_c
         that parsed cleanly before the corruption. Either way the corruption is
         logged with its byte offset. See Notes for why 'skip' is the default and
         why 'keep' recovers less than it appears to.
+    channel : str or None
+        Which channel's files to read, for radars that write one file per channel
+        (``YYYYMMDD.HHMM.SS.<radar>.<c>.<fit_sfx>.bz2``). A single lowercase letter,
+        e.g. ``'a'``, reads that channel's files together with files that carry no
+        channel letter (radars and years before channels were labeled). ``None``
+        (default) or ``'all'`` reads every file, as earlier versions did: records
+        from different channels are then concatenated into one list, in file-name
+        order, which mixes channels that may run on different frequencies.
 
     Returns
     -------
@@ -83,6 +92,11 @@ def load_fitacf(radar,sTime,eTime=None,data_dir='/sd-data',fit_sfx='fitacf',on_c
     """
     if on_corrupt not in ('skip','keep'):
         raise ValueError("on_corrupt must be 'skip' or 'keep', got {!r}".format(on_corrupt))
+    if channel == 'all':
+        channel = None
+    if channel is not None and not (isinstance(channel, str) and len(channel) == 1
+                                    and 'a' <= channel <= 'z'):
+        raise ValueError("channel must be None, 'all' or one lowercase letter, got {!r}".format(channel))
 
     if eTime is None:
         eTime = sTime + datetime.timedelta(days=1)
@@ -103,6 +117,14 @@ def load_fitacf(radar,sTime,eTime=None,data_dir='/sd-data',fit_sfx='fitacf',on_c
         year_str        = date.strftime('%Y')
         fpattern        = os.path.join(data_dir,year_str,fit_sfx,radar,'{!s}*{!s}*.{!s}.bz2'.format(date_str,radar,fit_sfx))
         fitacf_paths_0   += glob.glob(fpattern)
+
+    # Keep one channel's files, plus files with no channel letter.
+    if channel is not None:
+        ch_re = re.compile(r'\.{!s}\.([a-z])\.'.format(re.escape(radar)))
+        def _channel_of(path):
+            m = ch_re.search(os.path.basename(path))
+            return m.group(1) if m else None
+        fitacf_paths_0 = [p for p in fitacf_paths_0 if _channel_of(p) in (None, channel)]
 
 
     # Sort the files by name.
