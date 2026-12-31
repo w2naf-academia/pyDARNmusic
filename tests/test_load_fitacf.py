@@ -122,3 +122,62 @@ class TestLoadFitacf:
         kept = load_fitacf(RADAR, STIME, ETIME, data_dir=str(tmp_path), on_corrupt='keep')
         assert skipped == []
         assert len(kept) > 0
+
+
+class TestChannelSelection:
+    """channel= keeps one channel's files plus unlettered ones; None keeps all."""
+
+    def _tree(self, tmp_path, names):
+        source = glob.glob(os.path.join(TEST_DATA_DIR, '2011', 'fitacf', RADAR, '20110509.0001.00.*.bz2'))[0]
+        radar_dir = tmp_path / '2011' / 'fitacf' / RADAR
+        radar_dir.mkdir(parents=True)
+        for name in names:
+            with open(source, 'rb') as fi, open(radar_dir / name, 'wb') as fo:
+                fo.write(fi.read())
+        return str(tmp_path)
+
+    def test_default_reads_every_channel(self, tmp_path):
+        d = self._tree(tmp_path, ['20110509.0001.00.wal.a.fitacf.bz2', '20110509.0001.00.wal.b.fitacf.bz2'])
+        one = load_fitacf(RADAR, STIME, ETIME, data_dir=d, channel='a')
+        both = load_fitacf(RADAR, STIME, ETIME, data_dir=d)
+        assert len(both) == 2 * len(one) > 0
+
+    def test_all_is_the_same_as_none(self, tmp_path):
+        d = self._tree(tmp_path, ['20110509.0001.00.wal.a.fitacf.bz2', '20110509.0001.00.wal.b.fitacf.bz2'])
+        assert len(load_fitacf(RADAR, STIME, ETIME, data_dir=d, channel='all')) == \
+            len(load_fitacf(RADAR, STIME, ETIME, data_dir=d))
+
+    def test_selected_channel_keeps_unlettered_files(self, tmp_path):
+        d = self._tree(tmp_path, ['20110509.0001.00.wal.fitacf.bz2', '20110509.0001.00.wal.b.fitacf.bz2'])
+        a_only = load_fitacf(RADAR, STIME, ETIME, data_dir=d, channel='a')
+        b_only = load_fitacf(RADAR, STIME, ETIME, data_dir=d, channel='b')
+        assert len(a_only) > 0 and len(b_only) == 2 * len(a_only)
+
+    @pytest.mark.parametrize('bad', ['A', 'ab', 1, ''])
+    def test_rejects_a_bad_channel(self, bad):
+        with pytest.raises(ValueError):
+            load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR, channel=bad)
+
+
+class TestTfreqRange:
+    """tfreq_range= keeps records whose transmit frequency lies in [low, high] kHz."""
+
+    def test_none_keeps_every_record(self):
+        assert len(load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR, tfreq_range=None)) == \
+            len(load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR))
+
+    def test_keeps_only_records_in_range(self):
+        allr = load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR)
+        tf = sorted({r['tfreq'] for r in allr})
+        lo = hi = tf[0]
+        kept = load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR, tfreq_range=(lo, hi))
+        assert kept and all(lo <= r['tfreq'] <= hi for r in kept)
+        assert len(kept) == sum(r['tfreq'] == tf[0] for r in allr)
+
+    def test_range_outside_the_data_returns_nothing(self):
+        assert load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR, tfreq_range=(30000, 40000)) == []
+
+    @pytest.mark.parametrize('bad', [(12000, 10000), (10000,), (1, 2, 3)])
+    def test_rejects_a_bad_range(self, bad):
+        with pytest.raises(ValueError):
+            load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR, tfreq_range=bad)
