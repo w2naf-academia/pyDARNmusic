@@ -13,7 +13,7 @@ import numpy as np
 import pydarnio
 from pydarn import time2datetime
 
-def load_fitacf(radar,sTime,eTime=None,data_dir='/sd-data',fit_sfx='fitacf',on_corrupt='skip',channel=None):
+def load_fitacf(radar,sTime,eTime=None,data_dir='/sd-data',fit_sfx='fitacf',on_corrupt='skip',channel=None,tfreq_range=None):
     """
     Load FITACF data from multiple FITACF files by specifying a date range.
 
@@ -45,6 +45,12 @@ def load_fitacf(radar,sTime,eTime=None,data_dir='/sd-data',fit_sfx='fitacf',on_c
         (default) or ``'all'`` reads every file, as earlier versions did: records
         from different channels are then concatenated into one list, in file-name
         order, which mixes channels that may run on different frequencies.
+    tfreq_range : (float, float) or None
+        Keep only records whose transmit frequency ``tfreq`` (kHz) lies in
+        [low, high]. Radars running a two-frequency mode in one file (e.g.
+        twofsound before channels were split into separate files) alternate
+        frequencies record by record; this separates them. ``None`` (default)
+        keeps every record.
 
     Returns
     -------
@@ -94,6 +100,10 @@ def load_fitacf(radar,sTime,eTime=None,data_dir='/sd-data',fit_sfx='fitacf',on_c
         raise ValueError("on_corrupt must be 'skip' or 'keep', got {!r}".format(on_corrupt))
     if channel == 'all':
         channel = None
+    if tfreq_range is not None:
+        if len(tfreq_range) != 2 or not tfreq_range[0] <= tfreq_range[1]:
+            raise ValueError('tfreq_range must be (low, high) in kHz with low <= high, got {!r}'.format(tfreq_range))
+        tf_lo, tf_hi = float(tfreq_range[0]), float(tfreq_range[1])
     if channel is not None and not (isinstance(channel, str) and len(channel) == 1
                                     and 'a' <= channel <= 'z'):
         raise ValueError("channel must be None, 'all' or one lowercase letter, got {!r}".format(channel))
@@ -208,6 +218,8 @@ def load_fitacf(radar,sTime,eTime=None,data_dir='/sd-data',fit_sfx='fitacf',on_c
             print('FITACF record time conversion error - Skipping record.')
             continue
         if this_time >= sTime and this_time < eTime:
+            if tfreq_range is not None and not (tf_lo <= record.get('tfreq', float('nan')) <= tf_hi):
+                continue
             fitacf_new.append(record)
     return fitacf_new
 

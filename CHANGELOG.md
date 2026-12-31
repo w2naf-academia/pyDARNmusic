@@ -26,6 +26,11 @@ major version is `0`, breaking changes increment the **minor** version.
 
 ### Added
 
+- **`load_fitacf(..., tfreq_range=(low, high))`** keeps only records whose transmit frequency
+  (kHz) lies in the range. Radars running a two-frequency mode in one file (twofsound before
+  channels were written to separate files, icescan) alternate frequencies record by record;
+  this separates them. The default, `None`, keeps every record.
+
 - **`load_fitacf(..., on_corrupt=...)`**, either `'skip'` (default) or `'keep'`. In `lax`
   mode pydarnio 2.0 reports corruption by returning a byte offset instead of raising, which
   silently changed a corrupt file from "dropped" under 1.x to "partially loaded". `'skip'`

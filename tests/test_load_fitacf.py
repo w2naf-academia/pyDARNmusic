@@ -157,3 +157,27 @@ class TestChannelSelection:
     def test_rejects_a_bad_channel(self, bad):
         with pytest.raises(ValueError):
             load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR, channel=bad)
+
+
+class TestTfreqRange:
+    """tfreq_range= keeps records whose transmit frequency lies in [low, high] kHz."""
+
+    def test_none_keeps_every_record(self):
+        assert len(load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR, tfreq_range=None)) == \
+            len(load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR))
+
+    def test_keeps_only_records_in_range(self):
+        allr = load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR)
+        tf = sorted({r['tfreq'] for r in allr})
+        lo = hi = tf[0]
+        kept = load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR, tfreq_range=(lo, hi))
+        assert kept and all(lo <= r['tfreq'] <= hi for r in kept)
+        assert len(kept) == sum(r['tfreq'] == tf[0] for r in allr)
+
+    def test_range_outside_the_data_returns_nothing(self):
+        assert load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR, tfreq_range=(30000, 40000)) == []
+
+    @pytest.mark.parametrize('bad', [(12000, 10000), (10000,), (1, 2, 3)])
+    def test_rejects_a_bad_range(self, bad):
+        with pytest.raises(ValueError):
+            load_fitacf(RADAR, STIME, ETIME, data_dir=TEST_DATA_DIR, tfreq_range=bad)
